@@ -1,0 +1,52 @@
+name: TOCTOU Test
+
+on:
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  toctou-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record event SHAs before checkout
+        run: |
+          echo "=== EVENT DATA ==="
+          echo "github.sha=${{ github.sha }}"
+          echo "github.ref=${{ github.ref }}"
+          echo "pr.head.sha=${{ github.event.pull_request.head.sha }}"
+          echo "Event timestamp: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+      - name: Sleep 90s to allow force-push
+        run: |
+          echo "Sleeping 90 seconds - push new commits NOW"
+          echo "Start: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          sleep 90
+          echo "End: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+      - name: Checkout (default ref - no ref param)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check what was checked out
+        run: |
+          echo "=== AFTER CHECKOUT ==="
+          echo "HEAD=$(git rev-parse HEAD)"
+          echo "Commit msg: $(git log -1 --pretty=%s)"
+          echo "Timestamp: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "Event SHA: ${{ github.sha }}"
+          echo "Actual HEAD: $(git rev-parse HEAD)"
+          if [ "${{ github.sha }}" != "$(git rev-parse HEAD)" ]; then
+            echo "TOCTOU CONFIRMED"
+          else
+            echo "SHAs match"
+          fi
+
+      - name: Fetch current PR head
+        run: |
+          git fetch origin "pull/${{ github.event.pull_request.number }}/head" 2>/dev/null
+          echo "Current PR head: $(git rev-parse FETCH_HEAD)"
+          echo "Event PR head: ${{ github.event.pull_request.head.sha }}"
